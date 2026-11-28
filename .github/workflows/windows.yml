@@ -1,0 +1,106 @@
+name: Windows
+
+# Builds Lumark.exe and the installer on Windows, installs it silently, drives the real UI
+# (LUMARK_SMOKE mode, see windows/main_windows.go), takes a screenshot and uninstalls again.
+on:
+  push:
+    paths: ['windows/**', 'web/**', 'samples/**', 'VERSION', '.github/workflows/windows.yml']
+  workflow_dispatch:
+
+jobs:
+  build-and-test:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: windows/go.mod
+          cache-dependency-path: windows/go.sum
+
+      - name: Unit tests
+        working-directory: windows
+        run: go test ./...
+
+      - name: Build Lumark.exe and installer
+        shell: bash
+        run: |
+          export PATH="$PATH:/c/Program Files (x86)/NSIS"
+          bash windows/build.sh
+
+      - name: Make sure the WebView2 runtime is present
+        shell: pwsh
+        run: |
+          $k = 'HKLM:\SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}'
+          if (Test-Path $k) { "WebView2 " + (Get-ItemProperty $k).pv } else { choco install webview2-runtime -y --no-progress }
+
+      - name: Install silently
+        shell: pwsh
+        run: |
+          $setup = Get-ChildItem windows/dist/*Setup.exe | Select-Object -First 1
+          "Installer: $($setup.Name)  $([math]::Round($setup.Length/1MB,1)) MB"
+          Start-Process $setup.FullName -ArgumentList '/S' -Wait
+          $exe = "$env:LOCALAPPDATA\Programs\Lumark\Lumark.exe"
+          if (!(Test-Path $exe)) { throw "Lumark.exe was not installed" }
+          Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\Lumark' | Format-List DisplayName, DisplayVersion, InstallLocation
+          (Get-Item $exe).VersionInfo | Format-List ProductName, ProductVersion, FileDescription
+          if (!(Test-Path "$env:APPDATA\Microsoft\Windows\Start Menu\Programs\Lumark.lnk")) { throw "Start menu shortcut missing" }
+          if (!(Test-Path 'HKCU:\Software\Classes\Lumark.Markdown\shell\open\command')) { throw "Open-with registration missing" }
+
+      - name: Smoke test (real window + WebView2)
+        shell: pwsh
+        run: |
+          $env:LUMARK_SMOKE = "$pwd\smoke.json"
+          $exe = "$env:LOCALAPPDATA\Programs\Lumark\Lumark.exe"
+          $p = Start-Process $exe -ArgumentList "`"$pwd\samples`"" -PassThru
+          Start-Sleep -Seconds 13
+          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+          $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+          $bmp = New-Object System.Drawing.Bitmap $b.Width, $b.Height
+          [System.Drawing.Graphics]::FromImage($bmp).CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size)
+          $bmp.Save("$pwd\screenshot.png")
+          if (!$p.WaitForExit(90000)) { $p.Kill(); throw "Lumark did not finish the smoke test" }
+          $raw = Get-Content smoke.json -Raw -Encoding utf8
+          $raw
+          $r = $raw | ConvertFrom-Json
+          if ($r.error) { throw "smoke error: $($r.error)" }
+          $checks = [ordered]@{
+            'markdown rendered'      = ($r.mdH1 -eq 'Lumark 功能演示')
+            'KaTeX formulas'         = ($r.katex -gt 0)
+            'Mermaid diagrams'       = ($r.mermaidSvg -gt 0)
+            'code blocks'            = ($r.codeBlocks -gt 0)
+            'image served locally'   = ($r.imgSrc -like 'http://localhost:*')
+            'folder tree'            = ($r.treeRows -gt 0)
+            'HTML iframe'            = ($r.iframeSrc -like 'http://localhost:*mdr=1*')
+            'HTML outline (helper)'  = ($r.htmlOutline -gt 0)
+            'Windows UI mode'        = ($r.winClass -eq $true)
+            'Ctrl shortcut labels'   = ($r.settingsTitle -like '*Ctrl*')
+            'version'                = ($r.version -eq (Get-Content VERSION -Raw).Trim())
+          }
+          $failed = $false
+          foreach ($k in $checks.Keys) { if ($checks[$k]) { "PASS  $k" } else { "FAIL  $k"; $failed = $true } }
+          if ($failed) { throw "smoke checks failed" }
+
+      - name: Uninstall silently
+        if: always()
+        shell: pwsh
+        run: |
+          $u = "$env:LOCALAPPDATA\Programs\Lumark\Uninstall.exe"
+          if (Test-Path $u) {
+            Start-Process $u -ArgumentList '/S' -Wait
+            Start-Sleep -Seconds 5
+            if (Test-Path "$env:LOCALAPPDATA\Programs\Lumark\Lumark.exe") { throw "uninstall left Lumark.exe behind" }
+            if (Test-Path 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\Lumark') { throw "uninstall left the registry entry" }
+            "uninstalled"
+          }
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: lumark-windows
+          path: |
+            windows/dist/*.exe
+            screenshot.png
+            smoke.json
+          if-no-files-found: warn

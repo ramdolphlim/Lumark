@@ -10,7 +10,7 @@ return {
   htmlDoc(c){ return c.text.replace(/src="([^"]+\.svg)"/g,(m,s)=>'src="'+url(ROOT+'/'+s)+'"') + '<script>'+helper+'<\/script>'; },
   call(cmd, a){
     switch(cmd){
-      case 'getState': return { settings, session: JSON.stringify({root: ROOT, file: ROOT+'/功能演示.md', expanded: []}), pending: [], version: '0.0.1 (mock)' };
+      case 'getState': return { settings, session: JSON.stringify({root: ROOT, file: ROOT+'/功能演示.md', expanded: []}), pending: [], version: '0.0.2 (mock)' };
       case 'saveSettings': settings = a.json; return true;
       case 'saveSession': session = a.json; return true;
       case 'stat': { const p=a.path; if (files[p]!=null) return {exists:true,dir:false,path:p}; if (dirs().has(p)) return {exists:true,dir:true,path:p}; return {exists:false}; }

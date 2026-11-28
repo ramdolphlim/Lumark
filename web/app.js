@@ -7,10 +7,19 @@ const $$ = (s, r = document) => Array.from(r.querySelectorAll(s));
 const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
 // ---------- Bridge ----------
-const native = window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.lumark;
+// macOS: WKScriptMessageHandler. Windows: the shell injects window.LumarkHost and serves a loopback HTTP bridge
+// (POST ./bridge) plus host→page events (EventSource ./events). See windows/server.go.
+const wk = window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.lumark;
+const HOST = window.LumarkHost && window.LumarkHost.bridge === 'http' ? window.LumarkHost : null;
+const native = wk || HOST;
+const IS_WIN = !!(HOST && HOST.platform === 'windows');
 const Bridge = {
   call(cmd, args = {}) {
-    if (native) return native.postMessage(Object.assign({ cmd }, args)).catch((e) => { console.error(cmd, e); return null; });
+    if (wk) return wk.postMessage(Object.assign({ cmd }, args)).catch((e) => { console.error(cmd, e); return null; });
+    if (HOST) {
+      return fetch('bridge', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(Object.assign({ cmd }, args)) })
+        .then((r) => (r.ok ? r.json() : null)).catch((e) => { console.error(cmd, e); return null; });
+    }
     if (window.LumarkMock) return Promise.resolve(window.LumarkMock.call(cmd, args));
     return Promise.resolve(null);
   },
@@ -90,9 +99,15 @@ function resolvePath(base, rel) {
   if (rel.startsWith('~/')) return rel; // resolved natively
   let r = rel;
   try { r = decodeURIComponent(rel); } catch (e) { /* keep */ }
+  if (IS_WIN) {
+    r = r.replace(/\\/g, '/');
+    if (/^[a-z]:(\/|$)/i.test(r)) r = '/' + r; // C:/x → /C:/x (the bridge's path form on Windows)
+  }
   return r.startsWith('/') ? normalize(r) : normalize(base + '/' + r);
 }
-const fileURL = (p) => (window.LumarkMock ? window.LumarkMock.fileURL(p) : 'lumark://file' + p.split('/').map(encodeURIComponent).join('/'));
+// Where local files are served from: lumark://file on macOS, a loopback URL on Windows (set from getState).
+let FILE_BASE = 'lumark://file', HOME_BASE = 'lumark://home/';
+const fileURL = (p) => (window.LumarkMock ? window.LumarkMock.fileURL(p) : FILE_BASE + p.split('/').map(encodeURIComponent).join('/'));
 function isExternal(u) { return /^(https?:|mailto:|tel:|ftp:)/i.test(u); }
 function isSpecial(u) { return /^(data:|blob:|lumark:|https?:|about:)/i.test(u); }
 
@@ -134,11 +149,11 @@ function applyAppearance() {
   if (!link.href.endsWith(href)) link.href = href;
   const fonts = {
     sans: 'var(--font-ui)',
-    serif: 'ui-serif, "New York", "Songti SC", "Source Han Serif SC", Georgia, serif',
+    serif: 'ui-serif, "New York", "Songti SC", "Source Han Serif SC", Georgia, "SimSun", serif',
   };
   const body = S.font === 'custom' && S.customFont.trim() ? `${S.customFont.trim()}, var(--font-ui)` : (fonts[S.font] || fonts.sans);
   root.style.setProperty('--font-body', body);
-  root.style.setProperty('--font-code', S.codeFont.trim() ? `${S.codeFont.trim()}, ui-monospace, "SF Mono", Menlo, monospace` : 'ui-monospace, "SF Mono", Menlo, Monaco, monospace');
+  root.style.setProperty('--font-code', S.codeFont.trim() ? `${S.codeFont.trim()}, ui-monospace, "SF Mono", Menlo, Consolas, monospace` : 'ui-monospace, "SF Mono", Menlo, Monaco, "Cascadia Mono", Consolas, monospace');
   root.style.setProperty('--fs', S.fontSize + 'px');
   root.style.setProperty('--lh', String(S.lineHeight));
   root.style.setProperty('--cw', S.contentWidth >= 1400 ? '100%' : S.contentWidth + 'px');
@@ -195,7 +210,7 @@ function visibleEntries(list) {
 function renderTree() {
   const tree = $('#tree');
   if (!state.root) {
-    tree.innerHTML = '<div class="tree-empty">还没有打开文件夹。<br>⌘O 打开，或把文件夹拖到窗口里。</div>';
+    tree.innerHTML = '<div class="tree-empty">还没有打开文件夹。<br>' + (IS_WIN ? 'Ctrl+Alt+O 打开文件夹' : '⌘O 打开') + '，或把文件夹拖到窗口里。</div>';
     $('#folder-name').textContent = '';
     return;
   }
@@ -387,7 +402,7 @@ function renderTabs() {
     el.setAttribute('role', 'tab');
     el.dataset.idx = String(i);
     el.title = t.path;
-    el.innerHTML = ICON[kind] + `<span class="t-name">${esc(name)}</span><span class="t-close" title="关闭标签页 (⌘W)"><svg viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg></span>`;
+    el.innerHTML = ICON[kind] + `<span class="t-name">${esc(name)}</span><span class="t-close" title="${K('关闭标签页 (⌘W)')}"><svg viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg></span>`;
     return el;
   }));
   const on = box.querySelector('.tab.active');
@@ -549,7 +564,7 @@ function postProcess(root, c, out) {
       if (!v || isSpecial(v) || v.startsWith('#')) continue;
       if (v.startsWith('//')) { el.setAttribute(attr, 'https:' + v); continue; }
       const p = resolvePath(dir, v.split(/[?#]/)[0]);
-      el.setAttribute(attr, p.startsWith('~/') ? 'lumark://home/' + p.slice(2) : fileURL(p));
+      el.setAttribute(attr, p.startsWith('~/') ? HOME_BASE + p.slice(2) : fileURL(p));
     }
     if (el.tagName === 'IMG') el.setAttribute('loading', 'lazy');
   });
@@ -731,6 +746,8 @@ window.addEventListener('message', (ev) => {
   else if (d.__lumark === 'active') setActiveHeading(d.index);
   else if (d.__lumark === 'key' && d.key === 'Escape') onEscape();
   else if (d.__lumark === 'menu') onMenu(d.action);
+  else if (d.__lumark === 'external' && typeof d.url === 'string' && isExternal(d.url)) Bridge.call('openExternal', { url: d.url });
+  else if (d.__lumark === 'shortcut' && IS_WIN) { const a = winShortcut(d); if (a) onMenu(a); }
 });
 
 // ---------- Scrolling / outline sync ----------
@@ -801,8 +818,8 @@ $('#doc').addEventListener('click', async (ev) => {
   }
   if (!href) return;
   if (href.startsWith('#')) { scrollToHash(href); return; }
+  if (href.startsWith(FILE_BASE + '/')) { openLocal(decodeURIComponent(href.slice(FILE_BASE.length).split(/[?#]/)[0])); return; }
   if (isExternal(href)) { Bridge.call('openExternal', { url: href }); return; }
-  if (/^lumark:\/\/file\//.test(href)) { openLocal(decodeURIComponent(href.replace('lumark://file', ''))); return; }
   if (/^[a-z][a-z0-9+.-]*:/i.test(href) && !href.startsWith('file:')) { Bridge.call('openExternal', { url: href }); return; }
   const [p, h] = href.split('#');
   openLocal(resolvePath(dirname(state.current.path), p), h ? '#' + h : '');
@@ -847,9 +864,44 @@ $('#btn-full').addEventListener('click', toggleFullscreen);
 $('#btn-source').addEventListener('click', toggleSource);
 $('#btn-settings').addEventListener('click', () => ($('#settings').hidden ? openSettings() : closeSettings()));
 
+// Windows has no menu bar: the page owns every shortcut (the macOS menu's ⌘ keys become Ctrl).
+// Also used for keys pressed inside HTML documents (forwarded by frame-helper.js).
+function winShortcut(e) {
+  const c = e.code || '';
+  if (!e.ctrlKey && !e.altKey && !e.metaKey) {
+    if (c === 'F11') return 'fullscreen';
+    if (c === 'F5') return 'reload';
+    return null;
+  }
+  if (!e.ctrlKey || e.metaKey) return null;
+  if (e.altKey) return c === 'KeyO' && !e.shiftKey ? 'openFolder' : null;
+  if (/^Digit[1-9]$/.test(c) || /^Numpad[1-9]$/.test(c)) return 'tab' + c.slice(-1);
+  switch (c) {
+    case 'KeyO': return e.shiftKey ? 'toggleOutline' : 'open';
+    case 'KeyR': return 'reload';
+    case 'KeyP': return 'print';
+    case 'KeyW': return e.shiftKey ? 'closeWindow' : 'closeTab';
+    case 'KeyL': return e.shiftKey ? 'toggleTheme' : null;
+    case 'Backslash': return 'toggleSidebar';
+    case 'Slash': return 'toggleSource';
+    case 'Comma': return 'settings';
+    case 'Equal': case 'NumpadAdd': return 'zoomIn';
+    case 'Minus': case 'NumpadSubtract': return 'zoomOut';
+    case 'Digit0': case 'Numpad0': return 'zoomReset';
+    case 'BracketRight': case 'PageDown': return e.shiftKey || c === 'PageDown' ? 'nextTab' : null;
+    case 'BracketLeft': case 'PageUp': return e.shiftKey || c === 'PageUp' ? 'prevTab' : null;
+  }
+  return null;
+}
+
 document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape') { onEscape(); return; }
   if (e.ctrlKey && e.key === 'Tab') { e.preventDefault(); cycleTab(e.shiftKey ? -1 : 1); return; }
+  if (IS_WIN) {
+    const a = winShortcut(e);
+    if (a) { e.preventDefault(); onMenu(a); }
+    return;
+  }
   if (!native && (e.metaKey || e.ctrlKey)) {
     if (e.key === '/') { e.preventDefault(); toggleSource(); }
     else if (e.key === ',') { e.preventDefault(); openSettings(); }
@@ -935,7 +987,7 @@ function renderSettings() {
     }
     h += '</div></div>';
   }
-  h += `<div class="s-foot"><span>Lumark ${window.LUMARK_VERSION || '0.0.1'} · 轻量 Markdown / HTML 阅读器</span><button class="s-btn link" data-reset="1">恢复默认设置</button></div>`;
+  h += `<div class="s-foot"><span>Lumark ${window.LUMARK_VERSION || '0.0.2'} · 轻量 Markdown / HTML 阅读器</span><button class="s-btn link" data-reset="1">恢复默认设置</button></div>`;
   body.innerHTML = h;
   body.scrollTop = st;
 }
@@ -990,6 +1042,9 @@ async function reloadTree() {
 async function onMenu(action) {
   switch (action) {
     case 'open': { const p = await Bridge.call('pickOpen'); if (p) openPath(p); break; }
+    case 'openFolder': { const p = await Bridge.call('pickFolder'); if (p) openPath(p); break; }
+    case 'print': window.print(); break;
+    case 'closeWindow': Bridge.call('closeWindow'); break;
     case 'reload': if (state.current) openFile(state.current.path, { keepScroll: true }); reloadTree(); break;
     case 'toggleSource': toggleSource(); break;
     case 'toggleTheme': toggleTheme(); break;
@@ -1028,14 +1083,43 @@ window.Lumark = {
   onAppearance(dark) { if (S.theme === 'system') { state.sysDark = !!dark; applyAppearance(); rerenderMermaid(); } },
 };
 
+// ---------- Windows shell ----------
+// Shortcut labels are written the macOS way (⌘O); on Windows show Ctrl+O etc.
+const K = (s) => (IS_WIN ? String(s).replace(/⌃⌘F/g, 'F11').replace(/⇧⌘/g, 'Ctrl+Shift+').replace(/⌘/g, 'Ctrl+').replace(/⌥/g, 'Alt+').replace(/访达/g, '资源管理器') : s);
+function setupWindows() {
+  document.documentElement.classList.add('win');
+  $$('[title]').forEach((el) => { el.title = K(el.title); });
+  const sub = $('.empty-sub');
+  if (sub) sub.innerHTML = '按 <kbd>Ctrl</kbd> <kbd>O</kbd> 打开文件，<kbd>Ctrl</kbd> <kbd>Alt</kbd> <kbd>O</kbd> 打开文件夹，或直接把它们拖进窗口';
+  // Host → page events (file changes, files opened from Explorer, full screen, theme).
+  const es = new EventSource('events');
+  es.onmessage = (ev) => {
+    try { const m = JSON.parse(ev.data); if (window.Lumark[m.fn]) window.Lumark[m.fn](...(m.args || [])); } catch (e) { console.error(e); }
+  };
+  // Drag & drop from Explorer: the page only sees File objects; WebView2 hands their real paths to the shell.
+  const wv = window.chrome && window.chrome.webview;
+  addEventListener('dragover', (e) => { if (e.dataTransfer && Array.from(e.dataTransfer.types || []).includes('Files')) { e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; } });
+  addEventListener('drop', (e) => {
+    if (!e.dataTransfer || !e.dataTransfer.files.length) return;
+    e.preventDefault();
+    if (wv && wv.postMessageWithAdditionalObjects) wv.postMessageWithAdditionalObjects('lumark-drop', e.dataTransfer.files);
+  });
+}
+
 // ---------- Boot ----------
 async function boot() {
   if (!native && !window.LumarkMock) { try { await loadScript('mock.js'); } catch (e) { /* none */ } }
+  if (HOST) {
+    if (IS_WIN) setupWindows();
+    else { const es = new EventSource('events'); es.onmessage = (ev) => { try { const m = JSON.parse(ev.data); if (window.Lumark[m.fn]) window.Lumark[m.fn](...(m.args || [])); } catch (e) { /* ignore */ } }; }
+  }
   const st = (await Bridge.call('getState')) || {};
+  if (st.fileBase) FILE_BASE = st.fileBase;
+  if (st.homeBase) HOME_BASE = st.homeBase;
   try { if (st.settings) S = Object.assign({}, DEFAULTS, JSON.parse(st.settings)); } catch (e) { /* defaults */ }
   try { if (st.session) session = Object.assign(session, JSON.parse(st.session)); } catch (e) { /* none */ }
   if (typeof st.systemDark === 'boolean') state.sysDark = st.systemDark;
-  window.LUMARK_VERSION = st.version || '0.0.1';
+  window.LUMARK_VERSION = st.version || '0.0.2';
   applyAppearance();
   document.body.classList.add('no-doc');
   renderTree();

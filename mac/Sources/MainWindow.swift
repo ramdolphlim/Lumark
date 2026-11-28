@@ -219,7 +219,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, WKNaviga
         case "getState":
             let dark = NSApp.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
             let p = pending; pending.removeAll()
-            let version = (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "0.0.1"
+            let version = (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "0.0.2"
             replyHandler([
                 "settings": defaults.string(forKey: "settings") ?? NSNull(),
                 "session": defaults.string(forKey: "session") ?? NSNull(),

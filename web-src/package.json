@@ -1,6 +1,6 @@
 {
   "name": "lumark-web",
-  "version": "0.0.1",
+  "version": "0.0.2",
   "private": true,
   "description": "Lumark 渲染引擎（markdown-it + 插件），打包为 web/md.js",
   "license": "MIT",

@@ -21,9 +21,9 @@
   --scroll: rgba(31, 30, 29, 0.18);
 
   --sbw: 260px;
-  --font-ui: -apple-system, BlinkMacSystemFont, "PingFang SC", "Helvetica Neue", sans-serif;
+  --font-ui: -apple-system, BlinkMacSystemFont, "PingFang SC", "Helvetica Neue", "Segoe UI", "Microsoft YaHei UI", "Microsoft YaHei", sans-serif;
   --font-body: var(--font-ui);
-  --font-code: ui-monospace, "SF Mono", Menlo, Monaco, monospace;
+  --font-code: ui-monospace, "SF Mono", Menlo, Monaco, "Cascadia Mono", Consolas, monospace;
   --fs: 16px;
   --lh: 1.75;
   --cw: 780px;
@@ -116,6 +116,7 @@ body.no-doc #btn-source { display: none; }
 .tab:hover .t-close, .tab.active .t-close { opacity: 1; }
 .tab .t-close:hover { background: var(--active); color: var(--text); }
 body.no-sidebar:not(.immersive) #topbar { padding-left: 84px; }
+html.win body.no-sidebar:not(.immersive) #topbar { padding-left: 10px; } /* Windows: native title bar, no traffic lights */
 
 /* ===== Immersive (full screen) ===== */
 body.immersive #sidebar { margin-left: calc(-1 * var(--sbw)); opacity: 0; pointer-events: none; }
