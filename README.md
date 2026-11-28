@@ -17,7 +17,7 @@
 
 ## 下载
 
-到 [Releases](https://github.com/peter804762649-ux/Lumark/releases) 下载 `Lumark-0.0.1.zip`，解压后拖进“应用程序”。首次打开如果提示“无法验证开发者”，在访达里右键 Lumark.app → 打开 即可（本地自签名，未做公证）。
+到 [Releases](https://github.com/ramdolphlim/Lumark/releases) 下载 `Lumark-0.0.1.zip`，解压后拖进“应用程序”。首次打开如果提示“无法验证开发者”，在访达里右键 Lumark.app → 打开 即可（本地自签名，未做公证）。
 
 ## 从源码编译
 
