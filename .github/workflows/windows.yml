@@ -23,10 +23,17 @@ jobs:
         working-directory: windows
         run: go test ./...
 
+      - name: Install NSIS
+        shell: pwsh
+        run: |
+          if (!(Get-Command makensis -ErrorAction SilentlyContinue) -and !(Test-Path 'C:\Program Files (x86)\NSIS\makensis.exe')) {
+            choco install nsis -y --no-progress
+          }
+
       - name: Build Lumark.exe and installer
         shell: bash
         run: |
-          export PATH="$PATH:/c/Program Files (x86)/NSIS"
+          export PATH="$PATH:/c/Program Files (x86)/NSIS:/c/Program Files/NSIS"
           bash windows/build.sh
 
       - name: Make sure the WebView2 runtime is present
