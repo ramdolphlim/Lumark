@@ -1,0 +1,14 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><title>网页示例</title>
+<style>body{font-family:-apple-system,sans-serif;max-width:720px;margin:40px auto;padding:0 24px;line-height:1.7;color:#222}h1{color:#D97757}.card{padding:16px;border-radius:12px;background:#f4f1ea}</style></head>
+<body>
+<h1>HTML 文件示例</h1>
+<p>Lumark 会以真实网页的方式渲染 HTML 文件：样式、脚本、相对路径资源都会生效。</p>
+<h2>脚本</h2>
+<div class="card" id="clock">加载中…</div>
+<script>setInterval(()=>{document.getElementById('clock').textContent='当前时间：'+new Date().toLocaleTimeString()},500)</script>
+<h2>图片</h2>
+<img src="images/sample.svg" width="360">
+<h2>结尾</h2>
+<p style="height:800px">滚动测试。</p>
+</body></html>

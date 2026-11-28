@@ -1,0 +1,10 @@
+# macOS
+.DS_Store
+
+# 构建产物
+mac/build/
+web-src/node_modules/
+node_modules/
+
+# 本地归档（旧备份、旧图标、构建日志），不进仓库
+_archive/

@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lumark</title>
+<link rel="stylesheet" href="vendor/katex/katex.min.css">
+<link rel="stylesheet" id="hljs-theme" href="vendor/hljs/github.min.css">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<div id="app">
+  <aside id="sidebar">
+    <div class="sb-head drag">
+      <div class="sb-folder" id="folder-name" title=""></div>
+    </div>
+    <nav id="tree" aria-label="目录"></nav>
+    <div class="sb-foot">
+      <button class="icon-btn" id="btn-settings" title="设置 (⌘,)" aria-label="设置">
+        <svg viewBox="0 0 24 24"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg>
+      </button>
+    </div>
+  </aside>
+  <div id="resizer" title="拖动调整宽度"></div>
+  <main id="main">
+    <header id="topbar" class="drag">
+      <div id="tabs" class="tabs" role="tablist"></div>
+      <div class="top-actions">
+        <button class="icon-btn" id="btn-theme" title="切换明亮 / 暗夜" aria-label="切换明亮或暗夜模式">
+          <svg class="i-moon" viewBox="0 0 24 24"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>
+          <svg class="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>
+        </button>
+        <button class="icon-btn" id="btn-full" title="沉浸全屏（Esc 退出）" aria-label="全屏">
+          <svg class="i-enter" viewBox="0 0 24 24"><path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/></svg>
+          <svg class="i-exit" viewBox="0 0 24 24"><path d="M4 14h6v6M20 10h-6V4M14 10l7-7M3 21l7-7"/></svg>
+        </button>
+      </div>
+    </header>
+    <div id="viewport">
+      <div id="empty" class="empty">
+        <div class="empty-mark">
+          <svg viewBox="0 0 24 24"><path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20"/></svg>
+        </div>
+        <div class="empty-title">打开一个文件夹开始阅读</div>
+        <div class="empty-sub">按 <kbd>⌘</kbd> <kbd>O</kbd> 选择文件或文件夹，或直接把它们拖进窗口</div>
+      </div>
+      <article id="doc" class="markdown-body" hidden></article>
+      <div id="source" class="source-view" hidden></div>
+      <div id="html-wrap" hidden></div>
+    </div>
+    <button class="icon-btn float" id="btn-source" title="源码 / 渲染 (⌘/)" aria-label="切换源码与渲染">
+      <svg class="i-code" viewBox="0 0 24 24"><path d="m16 18 6-6-6-6M8 6l-6 6 6 6"/></svg>
+      <svg class="i-eye" viewBox="0 0 24 24"><path d="M2.06 12.35a1 1 0 0 1 0-.7 10.75 10.75 0 0 1 19.88 0 1 1 0 0 1 0 .7 10.75 10.75 0 0 1-19.88 0"/><circle cx="12" cy="12" r="3"/></svg>
+    </button>
+  </main>
+</div>
+
+<div id="settings" class="modal" hidden>
+  <div class="modal-card" role="dialog" aria-label="设置">
+    <div class="modal-head drag-none">
+      <div class="modal-title">设置</div>
+      <div class="modal-hint"><kbd>Esc</kbd> 关闭</div>
+    </div>
+    <div class="modal-body" id="settings-body"></div>
+  </div>
+</div>
+<div id="toast" hidden></div>
+
+<script src="md.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

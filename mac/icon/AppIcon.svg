@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#3B4FD8"/><stop offset=".55" stop-color="#2A2F8F"/><stop offset="1" stop-color="#161A4A"/>
+    </linearGradient>
+    <radialGradient id="glow" cx=".72" cy=".24" r=".62">
+      <stop offset="0" stop-color="#FFD58A" stop-opacity=".55"/><stop offset="1" stop-color="#FFD58A" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="page" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#FFFFFF"/><stop offset="1" stop-color="#E9ECFB"/>
+    </linearGradient>
+    <linearGradient id="rib" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#FFC861"/><stop offset="1" stop-color="#FF8A3D"/>
+    </linearGradient>
+  </defs>
+  <!-- soft shadow -->
+  <rect x="100" y="118" width="824" height="824" rx="185" fill="#000" opacity=".10"/>
+  <rect x="100" y="110" width="824" height="824" rx="185" fill="#000" opacity=".10"/>
+  <!-- squircle -->
+  <rect x="100" y="100" width="824" height="824" rx="185" fill="url(#bg)"/>
+  <rect x="100" y="100" width="824" height="824" rx="185" fill="url(#glow)"/>
+  <!-- page shadow -->
+  <path d="M318 262 H620 L726 368 V786 Q726 806 706 806 H318 Q298 806 298 786 V282 Q298 262 318 262 Z" fill="#0B0E33" opacity=".35" transform="translate(0 18)"/>
+  <!-- page -->
+  <path d="M318 248 H620 L726 354 V772 Q726 792 706 792 H318 Q298 792 298 772 V268 Q298 248 318 248 Z" fill="url(#page)"/>
+  <!-- folded corner -->
+  <path d="M620 248 V334 Q620 354 640 354 H726 Z" fill="#C9CFF3"/>
+  <!-- bold M mark -->
+  <path d="M372 650 V452 L452 552 L532 452 V650" fill="none" stroke="#2A2F8F" stroke-width="44" stroke-linecap="round" stroke-linejoin="round"/>
+  <!-- down arrow (markdown) -->
+  <path d="M620 452 V626 M576 586 L620 634 L664 586" fill="none" stroke="#2A2F8F" stroke-width="40" stroke-linecap="round" stroke-linejoin="round"/>
+  <!-- text lines -->
+  <rect x="372" y="696" width="292" height="26" rx="13" fill="#B7BEEA"/>
+  <!-- ribbon bookmark -->
+  <path d="M410 200 H498 V384 L454 348 L410 384 Z" fill="url(#rib)"/>
+  <!-- sparkle -->
+  <path d="M760 214 L774 254 L814 268 L774 282 L760 322 L746 282 L706 268 L746 254 Z" fill="#FFE2A6"/>
+</svg>
