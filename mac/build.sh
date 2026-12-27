@@ -33,9 +33,11 @@ mkdir -p "$APP/Contents/Resources/web"
 echo "→ 生成图标…"
 ICONSET=build/obj/AppIcon.iconset
 mkdir -p "$ICONSET"
+# AppIcon-small.png is a bolder drawing for 32 px and below.
+icon_src() { [ "$1" -le 32 ] && echo icon/AppIcon-small.png || echo icon/AppIcon.png; }
 for s in 16 32 128 256 512; do
-  sips -z $s $s icon/AppIcon.png --out "$ICONSET/icon_${s}x${s}.png" >/dev/null
-  sips -z $((s*2)) $((s*2)) icon/AppIcon.png --out "$ICONSET/icon_${s}x${s}@2x.png" >/dev/null
+  sips -z $s $s "$(icon_src $s)" --out "$ICONSET/icon_${s}x${s}.png" >/dev/null
+  sips -z $((s*2)) $((s*2)) "$(icon_src $((s*2)))" --out "$ICONSET/icon_${s}x${s}@2x.png" >/dev/null
 done
 iconutil -c icns "$ICONSET" -o "$APP/Contents/Resources/AppIcon.icns"
 

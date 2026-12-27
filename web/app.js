@@ -987,7 +987,7 @@ function renderSettings() {
     }
     h += '</div></div>';
   }
-  h += `<div class="s-foot"><span>Lumark ${window.LUMARK_VERSION || '0.0.2'} · 轻量 Markdown / HTML 阅读器</span><button class="s-btn link" data-reset="1">恢复默认设置</button></div>`;
+  h += `<div class="s-foot"><span>Lumark ${window.LUMARK_VERSION || '0.0.3'} · 轻量 Markdown / HTML 阅读器</span><button class="s-btn link" data-reset="1">恢复默认设置</button></div>`;
   body.innerHTML = h;
   body.scrollTop = st;
 }
@@ -1119,7 +1119,7 @@ async function boot() {
   try { if (st.settings) S = Object.assign({}, DEFAULTS, JSON.parse(st.settings)); } catch (e) { /* defaults */ }
   try { if (st.session) session = Object.assign(session, JSON.parse(st.session)); } catch (e) { /* none */ }
   if (typeof st.systemDark === 'boolean') state.sysDark = st.systemDark;
-  window.LUMARK_VERSION = st.version || '0.0.2';
+  window.LUMARK_VERSION = st.version || '0.0.3';
   applyAppearance();
   document.body.classList.add('no-doc');
   renderTree();

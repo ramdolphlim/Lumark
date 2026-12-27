@@ -1,38 +1,16 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
   <defs>
-    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0" stop-color="#3B4FD8"/><stop offset=".55" stop-color="#2A2F8F"/><stop offset="1" stop-color="#161A4A"/>
-    </linearGradient>
-    <radialGradient id="glow" cx=".72" cy=".24" r=".62">
-      <stop offset="0" stop-color="#FFD58A" stop-opacity=".55"/><stop offset="1" stop-color="#FFD58A" stop-opacity="0"/>
-    </radialGradient>
-    <linearGradient id="page" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stop-color="#FFFFFF"/><stop offset="1" stop-color="#E9ECFB"/>
-    </linearGradient>
-    <linearGradient id="rib" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stop-color="#FFC861"/><stop offset="1" stop-color="#FF8A3D"/>
-    </linearGradient>
+    <linearGradient id="tile" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#FFFFFF"/><stop offset="1" stop-color="#ECEEF4"/></linearGradient>
+    <linearGradient id="ink" gradientUnits="userSpaceOnUse" x1="300" y1="280" x2="700" y2="740"><stop stop-color="#2F66FF"/><stop offset="1" stop-color="#2A1FD6"/></linearGradient>
+    <filter id="shadow" x="-10%" y="-10%" width="120%" height="125%"><feOffset dy="12"/><feGaussianBlur stdDeviation="12"/></filter>
+    <filter id="glow" filterUnits="userSpaceOnUse" x="0" y="0" width="1024" height="1024" color-interpolation-filters="sRGB"><feGaussianBlur stdDeviation="52"/></filter>
+    <mask id="mark" maskUnits="userSpaceOnUse" x="0" y="0" width="1024" height="1024"><g fill="#fff"><path d="M282 328.0A46.0 46.0 0 0 1 374 328.0A322.0 322.0 0 0 0 696.0 650A46.0 46.0 0 0 1 696.0 742H394A112 112 0 0 1 282 630Z"/><circle cx="638" cy="386" r="104"/></g></mask>
   </defs>
-  <!-- soft shadow -->
-  <rect x="100" y="118" width="824" height="824" rx="185" fill="#000" opacity=".10"/>
-  <rect x="100" y="110" width="824" height="824" rx="185" fill="#000" opacity=".10"/>
-  <!-- squircle -->
-  <rect x="100" y="100" width="824" height="824" rx="185" fill="url(#bg)"/>
-  <rect x="100" y="100" width="824" height="824" rx="185" fill="url(#glow)"/>
-  <!-- page shadow -->
-  <path d="M318 262 H620 L726 368 V786 Q726 806 706 806 H318 Q298 806 298 786 V282 Q298 262 318 262 Z" fill="#0B0E33" opacity=".35" transform="translate(0 18)"/>
-  <!-- page -->
-  <path d="M318 248 H620 L726 354 V772 Q726 792 706 792 H318 Q298 792 298 772 V268 Q298 248 318 248 Z" fill="url(#page)"/>
-  <!-- folded corner -->
-  <path d="M620 248 V334 Q620 354 640 354 H726 Z" fill="#C9CFF3"/>
-  <!-- bold M mark -->
-  <path d="M372 650 V452 L452 552 L532 452 V650" fill="none" stroke="#2A2F8F" stroke-width="44" stroke-linecap="round" stroke-linejoin="round"/>
-  <!-- down arrow (markdown) -->
-  <path d="M620 452 V626 M576 586 L620 634 L664 586" fill="none" stroke="#2A2F8F" stroke-width="40" stroke-linecap="round" stroke-linejoin="round"/>
-  <!-- text lines -->
-  <rect x="372" y="696" width="292" height="26" rx="13" fill="#B7BEEA"/>
-  <!-- ribbon bookmark -->
-  <path d="M410 200 H498 V384 L454 348 L410 384 Z" fill="url(#rib)"/>
-  <!-- sparkle -->
-  <path d="M760 214 L774 254 L814 268 L774 282 L760 322 L746 282 L706 268 L746 254 Z" fill="#FFE2A6"/>
+  <path d="M640.6 100.0C722.2 100.0 763.0 100.0 806.9 113.9C854.9 131.3 892.7 169.1 910.1 217.1C924.0 261.0 924.0 301.8 924.0 383.4L924.0 640.6C924.0 722.2 924.0 763.0 910.1 806.9C892.7 854.9 854.9 892.7 806.9 910.1C763.0 924.0 722.2 924.0 640.6 924.0L383.4 924.0C301.8 924.0 261.0 924.0 217.1 910.1C169.1 892.7 131.3 854.9 113.9 806.9C100.0 763.0 100.0 722.2 100.0 640.6L100.0 383.4C100.0 301.8 100.0 261.0 113.9 217.1C131.3 169.1 169.1 131.3 217.1 113.9C261.0 100.0 301.8 100.0 383.4 100.0Z" fill="#0B1030" opacity=".28" filter="url(#shadow)"/>
+  <path d="M640.6 100.0C722.2 100.0 763.0 100.0 806.9 113.9C854.9 131.3 892.7 169.1 910.1 217.1C924.0 261.0 924.0 301.8 924.0 383.4L924.0 640.6C924.0 722.2 924.0 763.0 910.1 806.9C892.7 854.9 854.9 892.7 806.9 910.1C763.0 924.0 722.2 924.0 640.6 924.0L383.4 924.0C301.8 924.0 261.0 924.0 217.1 910.1C169.1 892.7 131.3 854.9 113.9 806.9C100.0 763.0 100.0 722.2 100.0 640.6L100.0 383.4C100.0 301.8 100.0 261.0 113.9 217.1C131.3 169.1 169.1 131.3 217.1 113.9C261.0 100.0 301.8 100.0 383.4 100.0Z" fill="url(#tile)"/>
+  <path d="M640.6 100.0C722.2 100.0 763.0 100.0 806.9 113.9C854.9 131.3 892.7 169.1 910.1 217.1C924.0 261.0 924.0 301.8 924.0 383.4L924.0 640.6C924.0 722.2 924.0 763.0 910.1 806.9C892.7 854.9 854.9 892.7 806.9 910.1C763.0 924.0 722.2 924.0 640.6 924.0L383.4 924.0C301.8 924.0 261.0 924.0 217.1 910.1C169.1 892.7 131.3 854.9 113.9 806.9C100.0 763.0 100.0 722.2 100.0 640.6L100.0 383.4C100.0 301.8 100.0 261.0 113.9 217.1C131.3 169.1 169.1 131.3 217.1 113.9C261.0 100.0 301.8 100.0 383.4 100.0Z" fill="none" stroke="#0B1030" stroke-opacity=".10" stroke-width="3"/>
+  <g transform="translate(512 512) scale(1.08) translate(-512 -512)"><g mask="url(#mark)">
+    <rect width="1024" height="1024" fill="url(#ink)"/>
+    <g filter="url(#glow)"><ellipse cx="638" cy="386" rx="170" ry="170" fill="#FF9A5A"/><ellipse cx="592" cy="336" rx="100" ry="90" fill="#FFC56B"/><ellipse cx="704" cy="446" rx="80" ry="80" fill="#FF5F6B"/><ellipse cx="306" cy="306" rx="120" ry="170" fill="#7FCBFF"/><ellipse cx="716" cy="724" rx="170" ry="80" fill="#9A6BFF"/></g>
+  </g></g>
 </svg>

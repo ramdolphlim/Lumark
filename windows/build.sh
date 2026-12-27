@@ -15,7 +15,7 @@ rsync -a --delete --exclude mock.js --exclude .gitkeep ../web/ webroot/ 2>/dev/n
   # rsync is missing on Git Bash: fall back to a plain copy
   find webroot -mindepth 1 ! -name .gitkeep -exec rm -rf {} + ; cp -R ../web/. webroot/ ; rm -f webroot/mock.js ; }
 
-echo "→ 版本信息与图标（winres/icon.png、winres/Lumark.ico 由 mac/icon/AppIcon.png 生成）"
+echo "→ 版本信息与图标（winres/Lumark.ico，与 mac/icon 同一图形）"
 go run github.com/tc-hib/go-winres@v0.3.3 make --in winres/winres.json --arch amd64 --product-version "$VERSION.0" --file-version "$VERSION.0" --out rsrc
 
 echo "→ 编译 Lumark.exe"
