@@ -35,6 +35,7 @@ type winHost struct {
 	savedStyle uintptr
 	savedPlace windowPlacement
 	elementFS  bool
+	ownIcons   bool // the window icons came from SetAppIcon
 }
 
 var host = &winHost{theme: "system"}
@@ -311,8 +312,11 @@ func main() {
 
 	inst, _, _ := pGetModuleHandleW.Call(0)
 	dpi := dpiOf(0)
-	icon, _, _ := pLoadImageW.Call(inst, 1, 1, uintptr(48*dpi/96), uintptr(48*dpi/96), 0)
-	iconSm, _, _ := pLoadImageW.Call(inst, 1, 1, uintptr(16*dpi/96), uintptr(16*dpi/96), 0)
+	darkIcon := app.darkIcon()
+	icon, iconSm := loadAppIcon(darkIcon, 48*dpi/96), loadAppIcon(darkIcon, 16*dpi/96)
+	if darkIcon {
+		go updateShortcutIcons(int(iconID(true)) - 1) // an update re-creates the shortcuts with the light icon
+	}
 	cursor, _, _ := pLoadCursorW.Call(0, 32512)
 	dark := systemDark()
 	bg := colorref(0xFA, 0xF9, 0xF5)
@@ -448,7 +452,10 @@ func runSmoke(app *App, out, samples string) {
 		res = json.RawMessage(`{"error":"timeout"}`)
 	}
 	_ = os.WriteFile(out, res, 0o644)
-	time.Sleep(4 * time.Second) // leave time for a screenshot
+	time.Sleep(6 * time.Second) // leave time for a screenshot
+	def, _ := json.Marshal(host.SetDefaultApps())
+	_ = os.WriteFile(out+".default", def, 0o644)
+	time.Sleep(3 * time.Second)
 	host.CloseWindow()
 }
 
@@ -476,6 +483,12 @@ const smokeJS = `(async () => {
     r.tabs2 = document.querySelectorAll('#tabs .tab').length;
     r.winClass = document.documentElement.classList.contains('win');
     r.settingsTitle = document.querySelector('#btn-settings').title;
+    window.Lumark.onMenu('settings');
+    await sleep(1000);
+    document.querySelector('[data-k="appIcon"][data-v="dark"]').click();
+    await sleep(1000);
+    r.darkIconOn = document.querySelector('[data-k="appIcon"][data-v="dark"]').classList.contains('on');
+    r.defaultRow = document.querySelector('#s-default').textContent;
   } catch (e) { r.error = String(e && e.stack || e); }
   await fetch('bridge', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ cmd: 'smokeResult', data: r }) });
 })();`

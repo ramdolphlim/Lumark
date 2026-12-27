@@ -219,7 +219,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, WKNaviga
         case "getState":
             let dark = NSApp.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
             let p = pending; pending.removeAll()
-            let version = (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "0.0.3"
+            let version = (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "0.0.4"
             replyHandler([
                 "settings": defaults.string(forKey: "settings") ?? NSNull(),
                 "session": defaults.string(forKey: "session") ?? NSNull(),
@@ -295,6 +295,12 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, WKNaviga
             }
             scheduleTrafficLights()
             replyHandler(true, nil)
+        case "defaultApps":
+            replyHandler(DefaultApps.status(), nil)
+        case "setDefaultApps":
+            DefaultApps.claim { replyHandler($0, nil) }
+        case "setAppIcon":
+            replyHandler(AppIcon.apply(dark: str("style") == "dark"), nil)
         case "setTitle":
             window?.title = str("title")
             let p = str("path")

@@ -157,6 +157,26 @@ Section "Uninstall"
   Delete "$DESKTOP\Lumark.lnk"
 
   DeleteRegKey HKCU "${UNINSTKEY}"
+  ; "设为默认打开方式" in Lumark's settings: give the file types back.
+  !macro UnDefault ext progid
+    ReadRegStr $0 HKCU "Software\Classes\${ext}" ""
+    ${If} $0 == "${progid}"
+      ReadRegStr $1 HKCU "Software\Classes\${ext}" "Lumark.Previous"
+      ${If} $1 == ""
+        DeleteRegValue HKCU "Software\Classes\${ext}" ""
+      ${Else}
+        WriteRegStr HKCU "Software\Classes\${ext}" "" "$1"
+      ${EndIf}
+    ${EndIf}
+    DeleteRegValue HKCU "Software\Classes\${ext}" "Lumark.Previous"
+  !macroend
+  !insertmacro UnDefault ".md" "Lumark.Markdown"
+  !insertmacro UnDefault ".markdown" "Lumark.Markdown"
+  !insertmacro UnDefault ".html" "Lumark.HTML"
+  !insertmacro UnDefault ".htm" "Lumark.HTML"
+  DeleteRegValue HKCU "Software\RegisteredApplications" "Lumark"
+  DeleteRegKey HKCU "Software\Lumark"
+
   DeleteRegKey HKCU "Software\Classes\Lumark.Markdown"
   DeleteRegKey HKCU "Software\Classes\Lumark.HTML"
   DeleteRegKey HKCU "Software\Classes\Applications\Lumark.exe"

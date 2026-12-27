@@ -18,6 +18,18 @@ import (
 
 type devHost struct{}
 
+var devDefault bool
+
+func (devHost) DefaultApps() map[string]any {
+	return map[string]any{"md": devDefault, "html": devDefault, "mdApp": "记事本", "htmlApp": "Microsoft Edge"}
+}
+func (h devHost) SetDefaultApps() map[string]any {
+	fmt.Println("[host] setDefaultApps")
+	devDefault = true
+	return h.DefaultApps()
+}
+func (devHost) SetAppIcon(dark bool) bool { fmt.Println("[host] setAppIcon dark =", dark); return true }
+
 func (devHost) PickOpen() string {
 	p, _ := zenity.SelectFile(zenity.Title("打开文件"))
 	return p

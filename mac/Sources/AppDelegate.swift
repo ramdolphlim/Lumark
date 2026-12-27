@@ -6,6 +6,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationWillFinishLaunching(_ notification: Notification) {
         NSApp.mainMenu = MenuBuilder.build(target: self)
+        AppIcon.applySaved()
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {

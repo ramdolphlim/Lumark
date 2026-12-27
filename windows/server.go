@@ -34,6 +34,9 @@ type Host interface {
 	OpenExternal(u string)
 	OpenWithSystem(p string)
 	Reveal(p string)
+	DefaultApps() map[string]any    // md, html: is Lumark the default? mdApp, htmlApp: name of the current one
+	SetDefaultApps() map[string]any // same, plus needsSettings / error
+	SetAppIcon(dark bool) bool
 }
 
 // App serves the web UI and the user's files over loopback HTTP, and implements the bridge
@@ -415,6 +418,17 @@ func (a *App) serveBridge(w http.ResponseWriter, r *http.Request) {
 	_ = json.NewEncoder(w).Encode(res)
 }
 
+// darkIcon reports the app icon chosen in Settings (kept in the page's settings JSON).
+func (a *App) darkIcon() bool {
+	var s struct {
+		AppIcon string `json:"appIcon"`
+	}
+	if p := a.store.get().Settings; p != nil {
+		_ = json.Unmarshal([]byte(*p), &s)
+	}
+	return s.AppIcon == "dark"
+}
+
 func nilIfEmpty(s string) any {
 	if s == "" {
 		return nil
@@ -544,6 +558,12 @@ func (a *App) call(body map[string]any) (any, error) {
 	case "setAppearance":
 		a.host.SetAppearance(str("mode"))
 		return true, nil
+	case "defaultApps":
+		return a.host.DefaultApps(), nil
+	case "setDefaultApps":
+		return a.host.SetDefaultApps(), nil
+	case "setAppIcon":
+		return a.host.SetAppIcon(str("style") == "dark"), nil
 	case "setTitle":
 		t := str("title")
 		if t == "" || t == "Lumark" {

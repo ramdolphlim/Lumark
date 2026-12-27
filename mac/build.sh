@@ -31,15 +31,17 @@ mkdir -p "$APP/Contents/Resources/web"
 (cd ../web && tar --exclude mock.js -cf - .) | (cd "$APP/Contents/Resources/web" && tar -xf -)
 
 echo "→ 生成图标…"
-ICONSET=build/obj/AppIcon.iconset
-mkdir -p "$ICONSET"
-# AppIcon-small.png is a bolder drawing for 32 px and below.
-icon_src() { [ "$1" -le 32 ] && echo icon/AppIcon-small.png || echo icon/AppIcon.png; }
-for s in 16 32 128 256 512; do
-  sips -z $s $s "$(icon_src $s)" --out "$ICONSET/icon_${s}x${s}.png" >/dev/null
-  sips -z $((s*2)) $((s*2)) "$(icon_src $((s*2)))" --out "$ICONSET/icon_${s}x${s}@2x.png" >/dev/null
+# <name>-small.png is a bolder drawing for 32 px and below.
+icon_src() { [ "$2" -le 32 ] && echo "icon/$1-small.png" || echo "icon/$1.png"; }
+for name in AppIcon AppIconDark; do   # AppIconDark: optional icon, chosen in Settings
+  ICONSET="build/obj/$name.iconset"
+  mkdir -p "$ICONSET"
+  for s in 16 32 128 256 512; do
+    sips -z $s $s "$(icon_src $name $s)" --out "$ICONSET/icon_${s}x${s}.png" >/dev/null
+    sips -z $((s*2)) $((s*2)) "$(icon_src $name $((s*2)))" --out "$ICONSET/icon_${s}x${s}@2x.png" >/dev/null
+  done
+  iconutil -c icns "$ICONSET" -o "$APP/Contents/Resources/$name.icns"
 done
-iconutil -c icns "$ICONSET" -o "$APP/Contents/Resources/AppIcon.icns"
 
 echo "→ 本地签名…"
 codesign --force --deep --sign - "$APP" >/dev/null 2>&1 || echo "  (签名跳过)"

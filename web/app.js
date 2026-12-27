@@ -51,6 +51,7 @@ const DEFAULTS = {
   sortBy: 'name',             // name | mtime
   autoReload: true,
   sidebarWidth: 260,
+  appIcon: 'light',           // light | dark
 };
 const CODE_THEMES = {
   github: ['GitHub', 'github', 'github-dark'],
@@ -937,6 +938,7 @@ const SETTINGS_SCHEMA = [
     { k: 'fontSize', label: '字号', type: 'range', min: 12, max: 24, step: 1, fmt: (v) => v + ' px' },
     { k: 'lineHeight', label: '行高', type: 'range', min: 1.3, max: 2.2, step: 0.05, fmt: (v) => (+v).toFixed(2) },
     { k: 'contentWidth', label: '内容宽度', type: 'range', min: 560, max: 1400, step: 20, fmt: (v) => (v >= 1400 ? '全宽' : v + ' px') },
+    { k: 'appIcon', label: '应用图标', hint: IS_WIN ? '用于窗口、任务栏和快捷方式' : '用于程序坞和访达', type: 'icon', opts: [['light', '白天'], ['dark', '暗夜']] },
   ]],
   ['代码', [
     { k: 'codeTheme', label: '代码高亮主题', hint: '明亮 / 暗夜会自动使用对应配色', type: 'select', opts: Object.entries(CODE_THEMES).map(([k, v]) => [k, v[0]]) },
@@ -954,6 +956,7 @@ const SETTINGS_SCHEMA = [
     { k: 'frontMatter', label: '显示 YAML Front Matter', type: 'switch' },
   ]],
   ['文件', [
+    { label: '默认打开方式', type: 'default' },
     { k: 'openOnLaunch', label: '启动时', type: 'select', opts: [['last', '恢复上次打开的文件'], ['default', '打开默认文件夹'], ['none', '空白窗口']] },
     { k: 'defaultFolder', label: '默认文件夹', type: 'folder' },
     { k: 'fileFilter', label: '侧栏显示', type: 'seg', opts: [['docs', '仅 MD / HTML'], ['all', '全部文件']] },
@@ -963,7 +966,39 @@ const SETTINGS_SCHEMA = [
   ]],
 ];
 
-function openSettings() { renderSettings(); $('#settings').hidden = false; }
+function openSettings() { renderSettings(); $('#settings').hidden = false; refreshDefaults(); }
+
+// Default app for .md / .html: { md, html, mdApp, htmlApp } from the shell, null while unknown.
+let defaultApps = null, defaultBusy = false;
+function defaultRow() {
+  const d = defaultApps;
+  const all = d && d.md && d.html;
+  const one = (name, ok, app) => `${name}：${ok ? 'Lumark' : esc(app || '未设置')}`;
+  const info = d ? one('Markdown', d.md, d.mdApp) + ' · ' + one('HTML', d.html, d.htmlApp) : '双击 .md / .html 文件时用 Lumark 打开';
+  const btn = all ? '<span class="s-done">✓ 已设为默认</span>'
+    : `<button class="s-btn" data-default="1" ${defaultBusy ? 'disabled' : ''}>${defaultBusy ? '等待确认…' : '设为默认'}</button>`;
+  return `<div class="s-row" id="s-default"><div class="s-label">默认打开方式<small>${info}</small></div><div class="s-ctl">${btn}</div></div>`;
+}
+function drawDefaultRow() { const el = $('#s-default'); if (el) el.outerHTML = defaultRow(); }
+async function refreshDefaults() {
+  if (defaultBusy) return;
+  const d = await Bridge.call('defaultApps');
+  if (d && !defaultBusy) { defaultApps = d; drawDefaultRow(); }
+}
+async function claimDefaults() {
+  defaultBusy = true; drawDefaultRow();
+  const d = await Bridge.call('setDefaultApps');
+  defaultBusy = false;
+  if (d) defaultApps = d;
+  drawDefaultRow();
+  if (!d) toast('设置失败，请重试');
+  else if (d.error) toast(d.error);
+  else if (d.md && d.html) toast('已将 Lumark 设为默认打开方式');
+  else if (d.needsSettings) toast('请在打开的系统设置中，为剩下的文件类型选择 Lumark');
+  else toast('还有文件类型未更改，可再点一次“设为默认”');
+}
+// Coming back from the system's settings: show the new state.
+addEventListener('focus', () => { if (!$('#settings').hidden) refreshDefaults(); });
 function closeSettings() { $('#settings').hidden = true; }
 $('#settings').addEventListener('mousedown', (e) => { if (e.target.id === 'settings') closeSettings(); });
 
@@ -975,9 +1010,11 @@ function renderSettings() {
     h += `<div class="s-sec"><div class="s-sec-title">${title}</div><div class="s-group">`;
     for (const it of items) {
       if (it.when && !it.when()) continue;
+      if (it.type === 'default') { h += defaultRow(); continue; }
       const v = S[it.k];
       let ctl = '';
       if (it.type === 'seg') ctl = `<div class="seg">${it.opts.map(([val, l]) => `<button data-k="${it.k}" data-v="${val}" class="${String(v) === val ? 'on' : ''}">${l}</button>`).join('')}</div>`;
+      else if (it.type === 'icon') ctl = it.opts.map(([val, l]) => `<button class="icon-opt ${v === val ? 'on' : ''}" data-k="${it.k}" data-v="${val}" aria-pressed="${v === val}"><img src="icons/icon-${val}.png" alt="">${l}</button>`).join('');
       else if (it.type === 'switch') ctl = `<button class="switch ${v ? 'on' : ''}" data-k="${it.k}" data-switch="1" aria-pressed="${!!v}"></button>`;
       else if (it.type === 'range') ctl = `<input type="range" data-k="${it.k}" min="${it.min}" max="${it.max}" step="${it.step}" value="${v}"><span class="s-val">${it.fmt(v)}</span>`;
       else if (it.type === 'select') ctl = `<select data-k="${it.k}">${it.opts.map(([val, l]) => `<option value="${val}" ${v === val ? 'selected' : ''}>${l}</option>`).join('')}</select>`;
@@ -987,9 +1024,13 @@ function renderSettings() {
     }
     h += '</div></div>';
   }
-  h += `<div class="s-foot"><span>Lumark ${window.LUMARK_VERSION || '0.0.3'} · 轻量 Markdown / HTML 阅读器</span><button class="s-btn link" data-reset="1">恢复默认设置</button></div>`;
+  h += `<div class="s-foot"><span>Lumark ${window.LUMARK_VERSION || '0.0.4'} · 轻量 Markdown / HTML 阅读器</span><button class="s-btn link" data-reset="1">恢复默认设置</button></div>`;
   body.innerHTML = h;
   body.scrollTop = st;
+}
+async function applyAppIcon() {
+  const ok = await Bridge.call('setAppIcon', { style: S.appIcon });
+  if (ok === false) toast('图标已更换，但无法保存到应用本身，退出后可能恢复');
 }
 function setSetting(k, v) {
   if (typeof DEFAULTS[k] === 'number') v = +v;
@@ -1001,21 +1042,24 @@ function setSetting(k, v) {
   const rerenderKeys = ['math', 'mermaid', 'breaks', 'linkify', 'typographer', 'wikiLinks', 'frontMatter', 'codeLineNumbers'];
   if (rerenderKeys.includes(k)) renderCurrent({ keepScroll: 'ratio' });
   if (k === 'theme' || k === 'codeTheme') rerenderMermaid();
+  if (k === 'appIcon') applyAppIcon();
   if (k === 'autoReload' && state.current) Bridge.call(v ? 'watch' : 'unwatch', { path: state.current.path });
 }
 $('#settings-body').addEventListener('click', async (e) => {
   const b = e.target.closest('button');
   if (!b) return;
-  if (b.dataset.switch) { setSetting(b.dataset.k, !S[b.dataset.k]); renderSettings(); }
+  if (b.dataset.default) claimDefaults();
+  else if (b.dataset.switch) { setSetting(b.dataset.k, !S[b.dataset.k]); renderSettings(); }
   else if (b.dataset.v !== undefined && b.dataset.k) { setSetting(b.dataset.k, b.dataset.v); renderSettings(); }
   else if (b.dataset.pick) {
     const p = await Bridge.call('pickFolder');
     if (p) { setSetting(b.dataset.pick, p); renderSettings(); }
   } else if (b.dataset.clear) { setSetting(b.dataset.clear, ''); renderSettings(); }
   else if (b.dataset.reset) {
-    const keepW = S.sidebarWidth;
+    const keepW = S.sidebarWidth, oldIcon = S.appIcon;
     S = Object.assign({}, DEFAULTS, { sidebarWidth: keepW });
     saveSettings(); applyAppearance(); renderTree(); renderCurrent({ keepScroll: 'ratio' }); renderSettings();
+    if (S.appIcon !== oldIcon) applyAppIcon();
     toast('已恢复默认设置');
   }
 });
@@ -1119,7 +1163,7 @@ async function boot() {
   try { if (st.settings) S = Object.assign({}, DEFAULTS, JSON.parse(st.settings)); } catch (e) { /* defaults */ }
   try { if (st.session) session = Object.assign(session, JSON.parse(st.session)); } catch (e) { /* none */ }
   if (typeof st.systemDark === 'boolean') state.sysDark = st.systemDark;
-  window.LUMARK_VERSION = st.version || '0.0.3';
+  window.LUMARK_VERSION = st.version || '0.0.4';
   applyAppearance();
   document.body.classList.add('no-doc');
   renderTree();

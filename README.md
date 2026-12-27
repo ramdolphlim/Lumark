@@ -1,6 +1,6 @@
 # Lumark · 轻量 Markdown / HTML 阅读器（macOS / Windows）
 
-![version](https://img.shields.io/badge/version-0.0.3-D97757) ![macOS](https://img.shields.io/badge/macOS-12%2B-lightgrey) ![Windows](https://img.shields.io/badge/Windows-10%20%2F%2011-0078D4) ![license](https://img.shields.io/badge/license-MIT-blue)
+![version](https://img.shields.io/badge/version-0.0.4-D97757) ![macOS](https://img.shields.io/badge/macOS-12%2B-lightgrey) ![Windows](https://img.shields.io/badge/Windows-10%20%2F%2011-0078D4) ![license](https://img.shields.io/badge/license-MIT-blue)
 
 界面参考 Claude 桌面端：两栏布局（左侧目录、右侧阅读区），除窗口按钮外只有 4 个按钮。下面写的是 macOS 快捷键，Windows 上把 ⌘ 换成 Ctrl 即可（例外见“Windows 版”一节）。
 
@@ -21,8 +21,8 @@
 
 | 系统 | 文件 | 安装 |
 | --- | --- | --- |
-| macOS 12+（Apple 芯片）/ macOS 13+（Intel） | `Lumark-0.0.3-macOS.dmg` | 打开 DMG，把 Lumark 拖进“应用程序” |
-| Windows 10 / 11（64 位） | `Lumark-0.0.3-Windows-x64-Setup.exe` | 双击安装，无需管理员权限 |
+| macOS 12+（Apple 芯片）/ macOS 13+（Intel） | `Lumark-0.0.4-macOS.dmg` | 打开 DMG，把 Lumark 拖进“应用程序” |
+| Windows 10 / 11（64 位） | `Lumark-0.0.4-Windows-x64-Setup.exe` | 双击安装，无需管理员权限 |
 
 - **macOS**：首次打开如果提示“无法验证开发者”，在访达里右键 Lumark.app → 打开（本地自签名，未做 Apple 公证）。
 - **Windows**：安装包没有代码签名，SmartScreen 可能提示“已保护你的电脑”，点“更多信息 → 仍要运行”。需要 Microsoft Edge WebView2 运行时（Windows 11 和更新过的 Windows 10 都已自带，缺少时安装程序会提示下载）。
@@ -33,7 +33,7 @@
 
 - 使用 Windows 自带标题栏（会跟随明暗主题变色），没有菜单栏，所有操作走快捷键：
   Ctrl+O 打开文件 · **Ctrl+Alt+O 打开文件夹** · Ctrl+W 关闭标签页 · Ctrl+Shift+W 关闭窗口 · Ctrl+/ 源码 / 渲染 · Ctrl+Shift+L 明暗 · **F11 沉浸全屏** · Ctrl+\ 侧栏 · Ctrl+Shift+O 大纲 · Ctrl+= / Ctrl+- / Ctrl+0 字号 · Ctrl+, 设置 · Ctrl+R 或 F5 重新载入 · Ctrl+P 打印 · Ctrl+Tab、Ctrl+PageUp/PageDown、Ctrl+1–9 切换标签页。
-- 安装时可选：桌面快捷方式；把 Lumark 加入 .md / .html 的“打开方式”，以及文件夹右键“用 Lumark 打开”（不会改动默认打开程序）。
+- 安装时可选：桌面快捷方式；把 Lumark 加入 .md / .html 的“打开方式”，以及文件夹右键“用 Lumark 打开”（安装时不会改动默认打开程序，可在 Lumark 的 设置 → 文件 → 默认打开方式 里一键设置）。
 - 可以把文件或文件夹拖进窗口；已经开着 Lumark 时再双击文件，会在原窗口里打开。
 - 设置保存在 `%APPDATA%\Lumark`；卸载时可选择是否一并删除。
 

@@ -83,8 +83,24 @@ jobs:
             'HTML outline (helper)'  = ($r.htmlOutline -gt 0)
             'Windows UI mode'        = ($r.winClass -eq $true)
             'Ctrl shortcut labels'   = ($r.settingsTitle -like '*Ctrl*')
+            'dark icon selected'     = ($r.darkIconOn -eq $true)
+            'default app row'        = ($r.defaultRow -like '*Markdown*HTML*')
             'version'                = ($r.version -eq (Get-Content VERSION -Raw).Trim())
           }
+          # Settings → 应用图标: the Start menu shortcut now uses the dark icon (index 1)
+          $lnk = (New-Object -ComObject WScript.Shell).CreateShortcut("$env:APPDATA\Microsoft\Windows\Start Menu\Programs\Lumark.lnk")
+          "shortcut icon: $($lnk.IconLocation)"
+          $checks['shortcut icon'] = ($lnk.IconLocation -like '*Lumark.exe,1')
+          # Settings → 设为默认
+          $draw = Get-Content smoke.json.default -Raw -Encoding utf8
+          $draw
+          $d = $draw | ConvertFrom-Json
+          $checks['default app: registered'] = ((Get-ItemProperty 'HKCU:\Software\RegisteredApplications').Lumark -eq 'Software\Lumark\Capabilities')
+          $checks['default app: .md opens with Lumark'] = ($d.md -eq $true)
+          $checks['default app: html done or sent to Settings'] = ($d.html -eq $true -or $d.needsSettings -eq $true)
+          $bmp2 = New-Object System.Drawing.Bitmap $b.Width, $b.Height
+          [System.Drawing.Graphics]::FromImage($bmp2).CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size)
+          $bmp2.Save("$pwd\screenshot-default-apps.png")
           $failed = $false
           foreach ($k in $checks.Keys) { if ($checks[$k]) { "PASS  $k" } else { "FAIL  $k"; $failed = $true } }
           if ($failed) { throw "smoke checks failed" }
@@ -99,6 +115,8 @@ jobs:
             Start-Sleep -Seconds 5
             if (Test-Path "$env:LOCALAPPDATA\Programs\Lumark\Lumark.exe") { throw "uninstall left Lumark.exe behind" }
             if (Test-Path 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\Lumark') { throw "uninstall left the registry entry" }
+            if (Test-Path 'HKCU:\Software\Lumark') { throw "uninstall left the default-app registration" }
+            if ((Get-ItemProperty 'HKCU:\Software\Classes\.md' -ErrorAction SilentlyContinue).'(default)' -eq 'Lumark.Markdown') { throw "uninstall left .md pointing at Lumark" }
             "uninstalled"
           }
 
@@ -108,6 +126,6 @@ jobs:
           name: lumark-windows
           path: |
             windows/dist/*.exe
-            screenshot.png
+            screenshot*.png
             smoke.json
           if-no-files-found: warn
