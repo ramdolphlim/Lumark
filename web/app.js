@@ -113,11 +113,11 @@ function isExternal(u) { return /^(https?:|mailto:|tel:|ftp:)/i.test(u); }
 function isSpecial(u) { return /^(data:|blob:|lumark:|https?:|about:)/i.test(u); }
 
 let toastTimer;
-function toast(msg) {
+function toast(msg, ms = 2400) {
   const t = $('#toast');
   t.textContent = msg; t.hidden = false;
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => { t.hidden = true; }, 2400);
+  toastTimer = setTimeout(() => { t.hidden = true; }, ms);
 }
 function loadScript(src) {
   return new Promise((res, rej) => {
@@ -354,10 +354,11 @@ async function openFile(path, { hash = '', keepScroll = false } = {}) {
   if (!isDoc(name)) {
     if (IMG_EXT.test(name) || S.fileFilter !== 'all') { Bridge.call('openWithSystem', { path }); return; }
   }
-  const res = await Bridge.call('readFile', { path });
+  const kind = HTML_EXT.test(name) ? 'html' : MD_EXT.test(name) ? (/\.txt$/i.test(name) ? 'text' : 'md') : 'text';
+  // HTML documents are streamed straight into the frame; their text is only read for the source view (loadSource).
+  const res = await Bridge.call('readFile', { path, mode: kind === 'html' ? 'meta' : kind === 'text' ? 'source' : '' });
   if (!res || res.error) { toast(res && res.error ? res.error : '无法读取文件'); return; }
   if (!keepScroll) rememberScroll();
-  const kind = HTML_EXT.test(name) ? 'html' : MD_EXT.test(name) ? (/\.txt$/i.test(name) ? 'text' : 'md') : 'text';
   const same = state.current && state.current.path === path;
   // tabs: remember the mode of the tab we leave, add / activate the target tab
   if (state.current && !same) { const prev = state.tabs.find((t) => t.path === state.current.path); if (prev) prev.mode = state.mode; }
@@ -368,7 +369,9 @@ async function openFile(path, { hash = '', keepScroll = false } = {}) {
     state.tabs.splice(cur >= 0 ? cur + 1 : state.tabs.length, 0, tab);
   }
   if (!same) state.mode = tab.mode || 'render';
-  state.current = { path, kind, text: res.text, mtime: res.mtime || 0, binary: !!res.binary };
+  const part = same ? state.current.part : 0;
+  state.current = { path, kind, text: res.text, size: res.size || 0, clipped: res.clipped, truncated: res.truncated, mtime: res.mtime || 0, binary: !!res.binary };
+  splitParts(state.current, part);
   if (!same) { state.outline = []; state.activeHeading = -1; state.outlineOpen = true; }
   document.body.classList.remove('no-doc');
   renderTabs();
@@ -465,7 +468,10 @@ async function renderCurrent({ keepScroll = false, hash = '' } = {}) {
   vp.classList.toggle('html-mode', !showSource && c.kind === 'html');
   if (!showSource && c.kind !== 'html') $('#html-wrap').replaceChildren();
 
-  if (showSource) renderSource(c);
+  if (showSource) {
+    if (c.text == null) { $('#source').replaceChildren(); await loadSource(c); if (state.current !== c || state.mode !== 'source') return; }
+    renderSource(c);
+  }
   else if (c.kind === 'md') await renderMarkdown(c);
   else if (c.kind === 'html') renderHTML(c, keepScroll);
 
@@ -490,13 +496,85 @@ function splitHighlighted(html) {
   lines.push(cur + '</span>'.repeat(stack.length));
   return lines;
 }
-function linedHTML(lines) {
-  return lines.map((l, i) => `<div class="sl"><span class="sn">${i + 1}</span><span class="sc">${l || ' '}</span></div>`).join('');
+// Blocks of 200 lines, laid out only when they come into view (see .sb in app.css).
+function blockedHTML(lines, from) {
+  let out = '';
+  for (let i = 0; i < lines.length; i += 200) {
+    const part = lines.slice(i, i + 200);
+    out += `<div class="sb" style="--n:${part.length}">${linedHTML(part, from + i)}</div>`;
+  }
+  return out;
+}
+function linedHTML(lines, from = 0) {
+  return lines.map((l, i) => `<div class="sl"><span class="sn">${from + i + 1}</span><span class="sc">${l || ' '}</span></div>`).join('');
+}
+
+const BIG = 20 * 1024 * 1024;
+const mb = (n) => (n >= 1073741824 ? (n / 1073741824).toFixed(1) + ' GB' : Math.round(n / 1048576) + ' MB');
+async function loadSource(c) {
+  const res = await Bridge.call('readFile', { path: c.path, mode: 'source' });
+  if (!res || res.error) { toast(res && res.error ? res.error : '无法读取文件'); c.text = ''; return; }
+  c.text = res.text; c.clipped = res.clipped; c.truncated = res.truncated;
+  splitParts(c, c.part);
+}
+// Very long texts are shown in parts: hundreds of thousands of lines at once would make the page crawl.
+const PART_LINES = 50000;
+function splitParts(c, part = 0) {
+  const t = c.text || '';
+  c.parts = [{ start: 0, line: 0 }];
+  for (let pos = 0, line = 0; t.length - pos > PART_LINES;) {
+    let i = pos - 1, n = 0;
+    while (n < PART_LINES && (i = t.indexOf('\n', i + 1)) >= 0) n++;
+    if (i < 0 || i + 1 >= t.length) break;
+    let cut = i + 1;
+    if (c.kind === 'md') { // rather between two sections or paragraphs
+      const min = pos + (cut - pos) / 2;
+      let b = t.lastIndexOf('\n\n#', i - 1);
+      if (b < min) b = t.lastIndexOf('\n\n', i - 1);
+      if (b >= min) { for (let k = b + 2; k < cut; k++) if (t.charCodeAt(k) === 10) n--; cut = b + 2; }
+    }
+    pos = cut; line += n;
+    c.parts.push({ start: pos, line });
+  }
+  c.part = Math.min(part, c.parts.length - 1);
+}
+function partText(c) {
+  const next = c.parts[c.part + 1];
+  return (c.text || '').slice(c.parts[c.part].start, next ? next.start : undefined);
+}
+// The bar above and below a text that is shown in parts.
+function partBar(c) {
+  if (c.parts.length < 2) return null;
+  const el = document.createElement('div');
+  el.className = 'big-note part-bar';
+  el.innerHTML = `<span>内容很长，分段显示：第 ${c.part + 1} / ${c.parts.length} 段</span><button class="s-btn">上一段</button><button class="s-btn">下一段</button>`;
+  el.querySelectorAll('button').forEach((b, i) => {
+    const to = c.part + (i ? 1 : -1);
+    b.disabled = !c.parts[to];
+    b.addEventListener('click', async () => { c.part = to; state.activeHeading = -1; await renderCurrent(); $('#viewport').scrollTop = 0; });
+  });
+  return el;
+}
+function addNotes(el, c) {
+  const note = bigNote(c), top = partBar(c), bottom = partBar(c);
+  if (top) el.prepend(top);
+  if (note) el.prepend(note);
+  if (bottom) el.append(bottom);
+}
+// Says what is missing when only part of a very big file is shown.
+function bigNote(c) {
+  if (!c.clipped && !c.truncated) return null;
+  const el = document.createElement('div');
+  el.className = 'big-note';
+  el.textContent = `文件较大（${mb(c.size)}）：` + [c.clipped ? `${c.clipped} 处过长的行已省略` : '', c.truncated ? '只显示开头部分' : ''].filter(Boolean).join('，');
+  return el;
 }
 
 function renderSource(c) {
   const el = $('#source');
-  const text = c.text || '';
+  state.sourceHeadLines = null;
+  const first = c.parts[c.part].line;
+  const text = c.parts[c.part + 1] ? partText(c).replace(/\n$/, '') : partText(c);
   const lang = c.kind === 'html' ? 'xml' : c.kind === 'md' ? 'markdown' : '';
   let hl;
   if (text.length >= 400000 || !lang) hl = esc(text);
@@ -505,7 +583,10 @@ function renderSource(c) {
     hl = fm ? LumarkMD.highlight(fm[0].replace(/\r?\n$/, ''), 'yaml') + '\n' + LumarkMD.highlight(text.slice(fm[0].length), lang)
             : LumarkMD.highlight(text, lang);
   }
-  el.innerHTML = `<div class="hljs">${linedHTML(splitHighlighted(hl))}</div>`;
+  const rows = splitHighlighted(hl);
+  el.innerHTML = `<div class="hljs">${rows.length > 5000 ? blockedHTML(rows, first) : linedHTML(rows, first)}</div>`;
+  state.sourceRows = $$('#source .sl');
+  addNotes(el, c);
   if (c.kind === 'md') {
     // map outline to source lines (ATX headings outside fences)
     const lines = text.split('\n'); let fence = null; const heads = [];
@@ -515,13 +596,17 @@ function renderSource(c) {
       if (!fence && /^\s{0,3}#{1,6}\s/.test(l)) heads.push(i);
     });
     state.sourceHeadLines = heads;
+    if (c.parts.length > 1) { // the outline follows the part shown
+      state.outline = heads.map((i) => { const m = lines[i].match(/^\s*(#+)\s+(.*?)(?:\s+#+)?\s*$/); return { level: m ? m[1].length : 1, text: m ? m[2] : '', id: '' }; });
+      refreshOutlineDOM();
+    }
   }
 }
 
 async function renderMarkdown(c) {
   const R = getRenderer();
   let out;
-  try { out = R.render(c.text || ''); }
+  try { out = R.render(partText(c)); }
   catch (e) { out = { html: `<pre>${esc(String(e))}</pre>`, meta: null }; }
   const frag = LumarkMD.sanitize(out.html);
   const holder = document.createElement('div');
@@ -529,6 +614,7 @@ async function renderMarkdown(c) {
   postProcess(holder, c, out);
   const doc = $('#doc');
   doc.replaceChildren(...holder.childNodes);
+  addNotes(doc, c);
   collectOutline(doc);
   refreshOutlineDOM();
   wireBrokenImages(doc);
@@ -739,6 +825,22 @@ function renderHTML(c, keepScroll) {
   if (window.LumarkMock) frame.srcdoc = window.LumarkMock.htmlDoc(c);
   else frame.src = src;
   wrap.replaceChildren(frame);
+  if (c.size > BIG) {
+    const pill = document.createElement('div');
+    pill.className = 'load-pill';
+    pill.innerHTML = `<i></i>正在载入大文件（${mb(c.size)}）…`;
+    frame.addEventListener('load', () => pill.remove());
+    wrap.append(pill);
+  }
+}
+// The document's own process died (Windows keeps it apart from the app's).
+function documentCrashed() {
+  if (!frame || !frame.isConnected) return;
+  const box = document.createElement('div');
+  box.className = 'doc-crash';
+  box.innerHTML = '<p>这个网页占用的内存过多，已停止运行</p><button class="s-btn">重新载入</button>';
+  box.querySelector('button').addEventListener('click', () => { frame = null; renderCurrent(); });
+  $('#html-wrap').replaceChildren(box);
 }
 window.addEventListener('message', (ev) => {
   if (!frame || ev.source !== frame.contentWindow) return;
@@ -759,8 +861,13 @@ function scrollToHeading(i) {
   const vp = $('#viewport');
   if (state.mode === 'source' || c.kind === 'text') {
     const line = (state.sourceHeadLines || [])[i];
-    const el = line != null ? $$('#source .sl')[line] : null;
-    if (el) vp.scrollTo({ top: el.offsetTop - 12, behavior: 'smooth' });
+    const el = line != null ? state.sourceRows[line] : null;
+    if (!el) return;
+    const top = () => el.getBoundingClientRect().top - vp.getBoundingClientRect().top + vp.scrollTop - 12;
+    if (!el.closest('.sb')) { vp.scrollTo({ top: top(), behavior: 'smooth' }); return; }
+    // Heights above are estimates until laid out: jump, then correct once the target is in view.
+    const go = (n) => { vp.scrollTop = top(); if (n) requestAnimationFrame(() => go(n - 1)); };
+    go(3);
     return;
   }
   const h = state.headings && state.headings[i];
@@ -777,6 +884,12 @@ function scrollToHash(hash) {
   vp.scrollTo({ top: el.getBoundingClientRect().top - vp.getBoundingClientRect().top + vp.scrollTop - 12, behavior: 'smooth' });
   return true;
 }
+// Last index in 0…n-1 for which ok(i) holds, given that it holds up to some point only; -1 if none.
+function lastWhere(n, ok) {
+  let lo = -1, hi = n;
+  while (hi - lo > 1) { const mid = (lo + hi) >> 1; if (ok(mid)) lo = mid; else hi = mid; }
+  return lo;
+}
 let spyRaf = 0;
 function updateActiveHeading() {
   const c = state.current;
@@ -785,14 +898,14 @@ function updateActiveHeading() {
   let idx = -1;
   if (state.mode === 'render' && c.kind === 'md' && state.headings) {
     const top = vp.getBoundingClientRect().top + 40;
-    for (let i = 0; i < state.headings.length; i++) { if (state.headings[i].getBoundingClientRect().top <= top) idx = i; else break; }
+    idx = lastWhere(state.headings.length, (i) => state.headings[i].getBoundingClientRect().top <= top);
     if (vp.scrollTop + vp.clientHeight >= vp.scrollHeight - 2 && state.headings.length) {
       // at bottom: pick last heading that is visible
       for (let i = state.headings.length - 1; i >= 0; i--) { if (state.headings[i].getBoundingClientRect().top < vp.getBoundingClientRect().bottom) { idx = Math.max(idx, i); break; } }
     }
   } else if (state.sourceHeadLines) {
-    const rows = $$('#source .sl');
-    state.sourceHeadLines.forEach((ln, i) => { const r = rows[ln]; if (r && r.offsetTop <= vp.scrollTop + 40) idx = i; });
+    const rows = state.sourceRows || [], lines = state.sourceHeadLines, top = vp.getBoundingClientRect().top + 40;
+    idx = lastWhere(lines.length, (i) => { const r = rows[lines[i]]; return !!r && r.getBoundingClientRect().top <= top; });
   }
   setActiveHeading(idx);
 }
@@ -1024,7 +1137,7 @@ function renderSettings() {
     }
     h += '</div></div>';
   }
-  h += `<div class="s-foot"><span>Lumark ${window.LUMARK_VERSION || '0.0.4'} · 轻量 Markdown / HTML 阅读器</span><button class="s-btn link" data-reset="1">恢复默认设置</button></div>`;
+  h += `<div class="s-foot"><span>Lumark ${window.LUMARK_VERSION || '0.0.5'} · 轻量 Markdown / HTML 阅读器</span><button class="s-btn link" data-reset="1">恢复默认设置</button></div>`;
   body.innerHTML = h;
   body.scrollTop = st;
 }
@@ -1117,6 +1230,7 @@ let changeTimer;
 window.Lumark = {
   onOpenPath(path) { openPath(path); },
   onMenu,
+  onDocumentCrashed: documentCrashed,
   onFullScreen(on) { setImmersive(on); },
   onFileChanged(path) {
     if (!S.autoReload || !state.current || state.current.path !== path) return;
@@ -1163,7 +1277,7 @@ async function boot() {
   try { if (st.settings) S = Object.assign({}, DEFAULTS, JSON.parse(st.settings)); } catch (e) { /* defaults */ }
   try { if (st.session) session = Object.assign(session, JSON.parse(st.session)); } catch (e) { /* none */ }
   if (typeof st.systemDark === 'boolean') state.sysDark = st.systemDark;
-  window.LUMARK_VERSION = st.version || '0.0.4';
+  window.LUMARK_VERSION = st.version || '0.0.5';
   applyAppearance();
   document.body.classList.add('no-doc');
   renderTree();
@@ -1178,7 +1292,8 @@ async function boot() {
         const f = t && t.path ? await Bridge.call('stat', { path: t.path }) : null;
         if (f && f.exists && !f.dir && !state.tabs.some((x) => x.path === t.path)) state.tabs.push({ path: t.path, mode: t.mode === 'source' ? 'source' : 'render' });
       }
-      if (last.file) { const f = await Bridge.call('stat', { path: last.file }); if (f && f.exists) await openFile(last.file); else if (state.tabs.length) await openFile(state.tabs[0].path); else showEmpty(); }
+      if (st.recovered) { showEmpty(); saveSession(); toast('内存不足，页面已重新载入' + (last.file ? '；“' + basename(last.file) + '”没有自动打开' : ''), 6000); }
+      else if (last.file) { const f = await Bridge.call('stat', { path: last.file }); if (f && f.exists) await openFile(last.file); else if (state.tabs.length) await openFile(state.tabs[0].path); else showEmpty(); }
       else showEmpty();
     } else if (S.defaultFolder) await openPath(S.defaultFolder);
     else showEmpty();

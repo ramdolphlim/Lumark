@@ -10,7 +10,7 @@ return {
   htmlDoc(c){ return c.text.replace(/src="([^"]+\.svg)"/g,(m,s)=>'src="'+url(ROOT+'/'+s)+'"') + '<script>'+helper+'<\/script>'; },
   call(cmd, a){
     switch(cmd){
-      case 'getState': return { settings, session: JSON.stringify({root: ROOT, file: ROOT+'/功能演示.md', expanded: []}), pending: [], version: '0.0.4 (mock)' };
+      case 'getState': return { settings, session: JSON.stringify({root: ROOT, file: ROOT+'/功能演示.md', expanded: []}), pending: [], version: '0.0.5 (mock)' };
       case 'defaultApps': return Object.assign({}, defs);
       case 'setDefaultApps': defs.md = defs.html = true; return Object.assign({}, defs);
       case 'setAppIcon': return true;

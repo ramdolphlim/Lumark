@@ -15,10 +15,10 @@ import (
 	"path"
 	"path/filepath"
 	"runtime"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
-	"unicode/utf8"
 )
 
 // Host is what the platform shell (Windows window, or the dev stub) provides to the core.
@@ -62,9 +62,11 @@ type App struct {
 	allowed []string
 	pending []string
 	ready   bool
-	subs    map[chan []byte]struct{}
-	fw      closer
-	tw      closer
+	// the page process died (e.g. out of memory) and was reloaded
+	recovered bool
+	subs      map[chan []byte]struct{}
+	fw        closer
+	tw        closer
 
 	OnSmoke func(json.RawMessage)
 }
@@ -263,33 +265,35 @@ func (a *App) serveFile(w http.ResponseWriter, r *http.Request, rest string) {
 	ext := strings.ToLower(filepath.Ext(full))
 	mt := mimeType(full, nil)
 	textual := strings.HasPrefix(mt, "text/") || mt == "application/javascript" || mt == "image/svg+xml" || mt == "application/json" || mt == "application/xhtml+xml"
-	if !textual {
-		f, err := os.Open(full)
-		if err != nil {
-			http.NotFound(w, r)
-			return
-		}
-		defer f.Close()
-		h.Set("Content-Type", mt)
-		http.ServeContent(w, r, fi.Name(), fi.ModTime(), f)
-		return
-	}
-	data, err := os.ReadFile(full)
+	f, err := os.Open(full)
 	if err != nil {
 		http.NotFound(w, r)
 		return
 	}
-	// Declare UTF-8 only when it is valid UTF-8, otherwise let <meta charset> decide (GBK etc.).
-	if utf8.Valid(data) {
-		mt += "; charset=utf-8"
-	}
-	if r.URL.Query().Get("mdr") == "1" && (ext == ".html" || ext == ".htm" || ext == ".xhtml") {
-		if helper, err := fs.ReadFile(a.web, "frame-helper.js"); err == nil {
-			data = append(append(append(data, "\n<script>"...), helper...), "</script>\n"...)
+	defer f.Close()
+	if textual {
+		// Declare UTF-8 only when it is valid UTF-8, otherwise let <meta charset> decide (GBK etc.).
+		if validUTF8(f) {
+			mt += "; charset=utf-8"
+		}
+		if _, err := f.Seek(0, io.SeekStart); err != nil {
+			http.Error(w, "read error", http.StatusInternalServerError)
+			return
 		}
 	}
 	h.Set("Content-Type", mt)
-	http.ServeContent(w, r, fi.Name(), fi.ModTime(), bytes.NewReader(data))
+	if r.URL.Query().Get("mdr") == "1" && (ext == ".html" || ext == ".htm" || ext == ".xhtml") {
+		if helper, err := fs.ReadFile(a.web, "frame-helper.js"); err == nil {
+			// Streamed, so size does not matter here: an HTML document may be hundreds of MB.
+			tail := "\n<script>" + string(helper) + "</script>\n"
+			h.Set("Content-Length", strconv.FormatInt(fi.Size()+int64(len(tail)), 10))
+			if r.Method != http.MethodHead {
+				_, _ = io.Copy(w, io.MultiReader(io.LimitReader(f, fi.Size()), strings.NewReader(tail)))
+			}
+			return
+		}
+	}
+	http.ServeContent(w, r, fi.Name(), fi.ModTime(), f)
 }
 
 func mimeType(name string, _ []byte) string {
@@ -448,8 +452,11 @@ func (a *App) call(body map[string]any) (any, error) {
 			pend = append(pend, toJS(p))
 		}
 		a.pending = nil
+		recovered := a.recovered
+		a.recovered = false
 		a.mu.Unlock()
 		return map[string]any{
+			"recovered":  recovered,
 			"settings":   st.Settings,
 			"session":    st.Session,
 			"pending":    pend,
@@ -488,7 +495,7 @@ func (a *App) call(body map[string]any) (any, error) {
 	case "readFile":
 		p := fromJS(str("path"))
 		a.allow(filepath.Dir(p), false)
-		return fsRead(p), nil
+		return fsRead(p, str("mode")), nil
 	case "findFile":
 		if p := fsFind(str("name"), fromJS(str("root")), fromJS(str("near"))); p != "" {
 			return toJS(p), nil

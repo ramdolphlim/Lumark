@@ -4,6 +4,7 @@
 package main
 
 import (
+	"bufio"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -383,9 +384,22 @@ func main() {
 			host.setFullScreen(false)
 		}
 	}
-	wv.ProcessFailedCallback = func(sender *edge.ICoreWebView2, _ *edge.ICoreWebView2ProcessFailedEventArgs) {
+	wv.ProcessFailedCallback = func(sender *edge.ICoreWebView2, args *edge.ICoreWebView2ProcessFailedEventArgs) {
+		kind, err := args.GetProcessFailedKind()
+		if err != nil {
+			return
+		}
+		switch kind {
+		case edge.COREWEBVIEW2_PROCESS_FAILED_KIND_BROWSER_PROCESS_EXITED, edge.COREWEBVIEW2_PROCESS_FAILED_KIND_RENDER_PROCESS_EXITED:
+		case edge.COREWEBVIEW2_PROCESS_FAILED_KIND_FRAME_RENDER_PROCESS_EXITED: // only the HTML document died
+			app.Push("onDocumentCrashed")
+			return
+		default: // busy with a big document, or a helper process that WebView2 restarts by itself
+			return
+		}
 		app.mu.Lock()
 		app.ready = false
+		app.recovered = true
 		app.mu.Unlock()
 		host.run(func() { wv.Navigate(app.AppURL()) })
 	}
@@ -443,12 +457,16 @@ func runSmoke(app *App, out, samples string) {
 	}
 	md, _ := json.Marshal(toJS(filepath.Join(samples, "功能演示.md")))
 	html, _ := json.Marshal(toJS(filepath.Join(samples, "网页示例.html")))
-	script := fmt.Sprintf(smokeJS, md, html)
+	bigFile := filepath.Join(os.TempDir(), "lumark-big.html")
+	defer os.Remove(bigFile)
+	_ = writeBigHTML(bigFile, 200<<20) // if this fails, the check below does too
+	big, _ := json.Marshal(toJS(bigFile))
+	script := fmt.Sprintf(smokeJS, md, html, big)
 	host.run(func() { host.wv.Eval(script) })
 	var res json.RawMessage
 	select {
 	case res = <-done:
-	case <-time.After(45 * time.Second):
+	case <-time.After(75 * time.Second):
 		res = json.RawMessage(`{"error":"timeout"}`)
 	}
 	_ = os.WriteFile(out, res, 0o644)
@@ -457,6 +475,24 @@ func runSmoke(app *App, out, samples string) {
 	_ = os.WriteFile(out+".default", def, 0o644)
 	time.Sleep(3 * time.Second)
 	host.CloseWindow()
+}
+
+// writeBigHTML writes a page whose bulk is embedded data, like exported 3D viewers and reports.
+func writeBigHTML(p string, size int) error {
+	f, err := os.Create(p)
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+	w := bufio.NewWriterSize(f, 1<<20)
+	fmt.Fprint(w, `<!doctype html><meta charset="utf-8"><h1 id="t">大文件</h1><script type="application/json" id="d">[`)
+	for i, n := 0, 0; n < size; i++ {
+		k, _ := fmt.Fprintf(w, `{"id":%d,"name":"幕墙单元","xyz":[%d.5,-10500.25,3600]},`, i, i)
+		n += k
+	}
+	fmt.Fprint(w, "0]</script>\n<script>const D=JSON.parse(document.getElementById('d').textContent);"+
+		"const h=document.createElement('h2');h.textContent='rows '+(D.length-1)+' '+D[D.length-2].name;document.body.append(h);</script>\n")
+	return w.Flush()
 }
 
 const smokeJS = `(async () => {
@@ -489,6 +525,16 @@ const smokeJS = `(async () => {
     await sleep(1000);
     r.darkIconOn = document.querySelector('[data-k="appIcon"][data-v="dark"]').classList.contains('on');
     r.defaultRow = document.querySelector('#s-default').textContent;
+    await sleep(6000); // the workflow takes a screenshot of the settings page now
+    const t0 = performance.now();
+    window.Lumark.onOpenPath(%s);
+    for (let i = 0; i < 300 && !/rows/.test(document.querySelector('#tree .outline')?.textContent || ''); i++) await sleep(100);
+    r.bigMs = Math.round(performance.now() - t0);
+    r.bigOutline = (document.querySelector('#tree .outline') || {}).textContent || '';
+    window.Lumark.onMenu('toggleSource');
+    for (let i = 0; i < 200 && !document.querySelector('#source .sl'); i++) await sleep(100);
+    r.bigNote = (document.querySelector('#source .big-note') || {}).textContent || '';
+    r.bigSourceLines = document.querySelectorAll('#source .sl').length;
   } catch (e) { r.error = String(e && e.stack || e); }
   await fetch('bridge', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ cmd: 'smokeResult', data: r }) });
 })();`

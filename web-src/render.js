@@ -10,7 +10,6 @@ import ins from 'markdown-it-ins';
 import abbr from 'markdown-it-abbr';
 import deflist from 'markdown-it-deflist';
 import { full as emoji } from 'markdown-it-emoji';
-import anchor from 'markdown-it-anchor';
 import mdKatex from '@vscode/markdown-it-katex';
 import katex from 'katex';
 import hljs from 'highlight.js/lib/common';
@@ -71,6 +70,27 @@ function wikiLinks(md) {
   };
 }
 
+// Heading ids for the outline and #links; repeated titles get -1, -2, … (markdown-it-anchor searches the whole
+// document again for every heading, which gets very slow in files of several MB)
+function headingIds(md) {
+  md.core.ruler.push('heading_ids', (state) => {
+    const used = new Set(), next = new Map(), t = state.tokens;
+    for (let i = 0; i < t.length; i++) {
+      if (t[i].type !== 'heading_open') continue;
+      let id = t[i].attrGet('id');
+      if (id == null) {
+        const base = slugify(t[i + 1].children.filter((c) => c.type === 'text' || c.type === 'code_inline').map((c) => c.content).join(''));
+        let n = next.get(base) || 1;
+        id = base;
+        while (used.has(id)) id = `${base}-${n++}`;
+        next.set(base, n);
+        t[i].attrSet('id', id);
+      }
+      used.add(id);
+    }
+  });
+}
+
 // Typora [TOC]
 function tocPlaceholder(md) {
   md.core.ruler.after('inline', 'toc', (state) => {
@@ -91,7 +111,7 @@ export function createRenderer(opts = {}) {
   let fm = null;
   md.use(frontMatter, (raw) => { fm = raw; });
   md.use(footnote).use(taskLists, { enabled: false, label: true }).use(sub).use(sup).use(mark).use(ins).use(abbr).use(deflist).use(emoji);
-  md.use(anchor, { slugify, tabIndex: false });
+  md.use(headingIds);
   if (o.math) md.use(mdKatex.default || mdKatex, { throwOnError: false, enableFencedBlocks: true, enableBareBlocks: false, enableMathBlockInHtml: true, enableMathInlineInHtml: true, strict: 'ignore', output: 'htmlAndMathml' });
   if (o.wikiLinks) md.use(wikiLinks);
   md.use(tocPlaceholder);

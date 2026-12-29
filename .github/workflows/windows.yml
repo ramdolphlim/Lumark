@@ -67,7 +67,7 @@ jobs:
           $bmp = New-Object System.Drawing.Bitmap $b.Width, $b.Height
           [System.Drawing.Graphics]::FromImage($bmp).CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size)
           $bmp.Save("$pwd\screenshot.png")
-          if (!$p.WaitForExit(90000)) { $p.Kill(); throw "Lumark did not finish the smoke test" }
+          if (!$p.WaitForExit(150000)) { $p.Kill(); throw "Lumark did not finish the smoke test" }
           $raw = Get-Content smoke.json -Raw -Encoding utf8
           $raw
           $r = $raw | ConvertFrom-Json
@@ -81,6 +81,8 @@ jobs:
             'folder tree'            = ($r.treeRows -gt 0)
             'HTML iframe'            = ($r.iframeSrc -like 'http://localhost:*mdr=1*')
             'HTML outline (helper)'  = ($r.htmlOutline -gt 0)
+            '200 MB HTML opens'      = ($r.bigOutline -like '*rows*幕墙单元*')
+            '200 MB HTML source'     = ($r.bigNote -like '*已省略*' -and $r.bigSourceLines -gt 0)
             'Windows UI mode'        = ($r.winClass -eq $true)
             'Ctrl shortcut labels'   = ($r.settingsTitle -like '*Ctrl*')
             'dark icon selected'     = ($r.darkIconOn -eq $true)

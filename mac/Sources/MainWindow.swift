@@ -40,6 +40,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, WKNaviga
     private let scheme = LocalSchemeHandler()
     private var pending: [String]
     private var isReady = false
+    private var recovered = false // the page process died (e.g. out of memory) and was reloaded
     private var fileWatcher: FileWatcher?
     private var treeWatcher: TreeWatcher?
     private var appearanceObserver: NSKeyValueObservation?
@@ -219,14 +220,16 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, WKNaviga
         case "getState":
             let dark = NSApp.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
             let p = pending; pending.removeAll()
-            let version = (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "0.0.4"
+            let version = (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "0.0.5"
             replyHandler([
                 "settings": defaults.string(forKey: "settings") ?? NSNull(),
                 "session": defaults.string(forKey: "session") ?? NSNull(),
                 "pending": p,
                 "systemDark": dark,
                 "version": version,
+                "recovered": recovered,
             ], nil)
+            recovered = false
         case "ready":
             isReady = true
             replyHandler(true, nil)
@@ -242,7 +245,11 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, WKNaviga
         case "readFile":
             let path = FS.expand(str("path"))
             scheme.allow(directory: (path as NSString).deletingLastPathComponent)
-            replyHandler(FS.read(path), nil)
+            let mode = str("mode")
+            DispatchQueue.global(qos: .userInitiated).async {
+                let res = FS.read(path, mode: mode)
+                DispatchQueue.main.async { replyHandler(res, nil) }
+            }
         case "findFile":
             replyHandler(FS.find(name: str("name"), root: FS.expand(str("root")), near: FS.expand(str("near"))) ?? NSNull(), nil)
         case "setRoot":
@@ -338,6 +345,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, WKNaviga
     }
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
         isReady = false
+        recovered = true
         webView.reload()
     }
     // JS alert/confirm inside HTML documents

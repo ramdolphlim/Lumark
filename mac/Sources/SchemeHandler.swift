@@ -47,21 +47,40 @@ final class LocalSchemeHandler: NSObject, WKURLSchemeHandler {
         }
         let inject = host != "app" && (url.query ?? "").contains("mdr=1") && ["html", "htm", "xhtml"].contains(fileURL.pathExtension.lowercased())
         let helper = inject ? helperScript : Data()
+        // Files are passed on in pieces, so size does not matter here: an HTML document may be hundreds of MB.
         queue.async { [weak self] in
-            var data = try? Data(contentsOf: fileURL)
-            if data != nil, inject { data!.append(helper) }
-            DispatchQueue.main.async {
-                guard let self = self, self.stopped.remove(id) == nil else { return }
-                guard let body = data else { return self.fail(task, 404) }
-                var mime = Self.mimeType(for: fileURL)
-                if mime.hasPrefix("text/") || mime == "application/javascript" || mime == "image/svg+xml" {
-                    // Declare UTF-8 only when it is valid UTF-8, otherwise let <meta charset> decide (GBK etc.).
-                    if String(data: body, encoding: .utf8) != nil { mime += "; charset=utf-8" }
+            /// Runs on the main thread unless the page has cancelled the request.
+            func onMain(_ body: @escaping (LocalSchemeHandler) -> Void) -> Bool {
+                DispatchQueue.main.sync {
+                    guard let self = self, self.stopped.remove(id) == nil else { return false }
+                    body(self)
+                    return true
                 }
-                let headers = ["Content-Type": mime, "Content-Length": String(body.count), "Cache-Control": "no-store", "Access-Control-Allow-Origin": "*"]
-                let resp = HTTPURLResponse(url: url, statusCode: 200, httpVersion: "HTTP/1.1", headerFields: headers)!
-                task.didReceive(resp)
-                task.didReceive(body)
+            }
+            guard let fh = try? FileHandle(forReadingFrom: fileURL), let end = try? fh.seekToEnd(), (try? fh.seek(toOffset: 0)) != nil else {
+                _ = onMain { $0.fail(task, 404) }
+                return
+            }
+            defer { try? fh.close() }
+            var mime = Self.mimeType(for: fileURL)
+            if mime.hasPrefix("text/") || mime == "application/javascript" || mime == "image/svg+xml" {
+                // Declare UTF-8 only when it is valid UTF-8, otherwise let <meta charset> decide (GBK etc.).
+                if FS.isUTF8(fileURL) { mime += "; charset=utf-8" }
+            }
+            var left = Int(end)
+            let headers = ["Content-Type": mime, "Content-Length": String(left + helper.count), "Cache-Control": "no-store", "Access-Control-Allow-Origin": "*"]
+            let resp = HTTPURLResponse(url: url, statusCode: 200, httpVersion: "HTTP/1.1", headerFields: headers)!
+            guard onMain({ _ in task.didReceive(resp) }) else { return }
+            while left > 0 {
+                let more = autoreleasepool { () -> Bool in
+                    guard let chunk = try? fh.read(upToCount: min(left, 2 << 20)), !chunk.isEmpty else { left = 0; return true }
+                    left -= chunk.count
+                    return onMain { _ in task.didReceive(chunk) }
+                }
+                if !more { return }
+            }
+            _ = onMain { _ in
+                if !helper.isEmpty { task.didReceive(helper) }
                 task.didFinish()
             }
         }
